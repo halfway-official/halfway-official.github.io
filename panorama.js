@@ -278,11 +278,20 @@ function setZoom(value) {
   scheduleDraw();
 }
 
+function viewHeading(matrix) {
+  // Directly above or below, the forward ray has no horizontal heading.
+  // Use the screen's right edge there to avoid an arbitrary half-turn.
+  const [rightX, , rightZ, , , , x, , z] = matrix;
+  return (Math.hypot(x, z) < 0.01
+    ? Math.atan2(-rightZ, rightX)
+    : Math.atan2(x, z)) / degrees;
+}
+
 function syncManualView() {
   if (!gyro?.rotation) return;
-  const [x, y, z] = cameraMatrix(gyro.rotation).slice(6);
-  yaw = Math.atan2(x, z) / degrees;
-  pitch = Math.asin(Math.max(-1, Math.min(1, y))) / degrees;
+  const matrix = cameraMatrix(gyro.rotation);
+  yaw = viewHeading(matrix);
+  pitch = Math.asin(Math.max(-1, Math.min(1, matrix[7]))) / degrees;
 }
 
 function look(deltaYaw, deltaPitch) {
@@ -316,7 +325,8 @@ function onOrientation(event) {
   );
   gyro.sensorRotation = camera;
   if (!gyro.alignment) {
-    gyro.alignment = multiplyRotation(manualRotation(), inverseRotation(camera));
+    // Keep the visitor's heading, but use the physical tilt from sample one.
+    gyro.alignment = axisRotation(1, viewHeading(cameraMatrix(camera)) - yaw);
     clearTimeout(gyro.timer);
     gyroButton.setAttribute('aria-pressed', 'true');
     showGyroStatus('陀螺仪已开启，转动手机即可环顾。', 2800);
